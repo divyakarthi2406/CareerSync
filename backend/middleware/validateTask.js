@@ -1,0 +1,85 @@
+const { categories, priorities, statuses } = require('../models/taskOptions');
+
+const allowedFields = new Set([
+  'title',
+  'description',
+  'category',
+  'priority',
+  'status',
+  'dueDate',
+]);
+
+function validateTask(req, res, next) {
+  const { body } = req;
+  const isCreate = req.method === 'POST';
+
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ message: 'Request body must be a JSON object.' });
+  }
+
+  const unknownFields = Object.keys(body).filter((field) => !allowedFields.has(field));
+  if (unknownFields.length > 0) {
+    return res.status(400).json({
+      message: `Unsupported field: ${unknownFields[0]}.`,
+    });
+  }
+
+  if (isCreate && (typeof body.title !== 'string' || !body.title.trim())) {
+    return res.status(400).json({ message: 'Title is required.' });
+  }
+
+  if (!isCreate && Object.keys(body).length === 0) {
+    return res.status(400).json({ message: 'At least one task field is required.' });
+  }
+
+  if (body.title !== undefined) {
+    if (typeof body.title !== 'string' || !body.title.trim()) {
+      return res.status(400).json({ message: 'Title must be a non-empty string.' });
+    }
+
+    if (body.title.trim().length > 200) {
+      return res.status(400).json({ message: 'Title must be 200 characters or fewer.' });
+    }
+
+    body.title = body.title.trim();
+  }
+
+  if (body.description !== undefined) {
+    if (typeof body.description !== 'string') {
+      return res.status(400).json({ message: 'Description must be a string.' });
+    }
+
+    if (body.description.length > 2000) {
+      return res.status(400).json({ message: 'Description must be 2000 characters or fewer.' });
+    }
+
+    body.description = body.description.trim();
+  }
+
+  const enumFields = [
+    ['category', categories],
+    ['priority', priorities],
+    ['status', statuses],
+  ];
+
+  for (const [field, values] of enumFields) {
+    if (body[field] !== undefined && !values.includes(body[field])) {
+      return res.status(400).json({
+        message: `${field} must be one of: ${values.join(', ')}.`,
+      });
+    }
+  }
+
+  if (body.dueDate !== undefined && body.dueDate !== null) {
+    if (
+      typeof body.dueDate !== 'string' ||
+      Number.isNaN(Date.parse(body.dueDate))
+    ) {
+      return res.status(400).json({ message: 'dueDate must be a valid date or null.' });
+    }
+  }
+
+  return next();
+}
+
+module.exports = validateTask;
