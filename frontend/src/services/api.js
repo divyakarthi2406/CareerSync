@@ -70,4 +70,28 @@ export const taskApi = {
   },
 };
 
+export const categoryApi = {
+  async list() {
+    const { categories } = await request('/categories');
+    return categories;
+  },
+  async create(category) {
+    const { category: created } = await request('/categories', {
+      method: 'POST',
+      body: JSON.stringify(category),
+    });
+    return created;
+  },
+  async update(id, category) {
+    const { category: updated } = await request(`/categories/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(category),
+    });
+    return updated;
+  },
+  async remove(id) {
+    return request(`/categories/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+};
+
 export { API_BASE_URL };

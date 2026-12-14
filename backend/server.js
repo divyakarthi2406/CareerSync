@@ -9,6 +9,8 @@ const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 const taskRoutes = require('./routes/taskRoutes');
 const statsRoutes = require('./routes/statsRoutes');
+const categoryRoutes = require('./routes/categoryRoutes');
+const seedCategories = require('./config/seedCategories');
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -27,6 +29,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/tasks', taskRoutes);
 app.use('/api/stats', statsRoutes);
+app.use('/api/categories', categoryRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: 'Route not found.' });
@@ -36,6 +39,7 @@ app.use(errorHandler);
 
 async function startServer() {
   await connectDB();
+  await seedCategories();
 
   return app.listen(port, () => {
     console.log(`Server listening on port ${port}.`);

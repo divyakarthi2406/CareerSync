@@ -37,6 +37,8 @@ body {
   background: var(--page);
 }
 
+html { scroll-behavior: smooth; }
+
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {

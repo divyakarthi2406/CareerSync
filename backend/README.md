@@ -22,9 +22,15 @@ All responses use JSON. Tasks default to category `Other`, priority `Medium`, an
 | POST | `/api/tasks` | Creates a task; `title` is required. |
 | PUT | `/api/tasks/:id` | Updates one or more task fields. |
 | DELETE | `/api/tasks/:id` | Deletes one task. |
-| GET | `/api/stats` | Returns total, pending, in-progress, completed, rounded completion percentage, and counts for every category. |
+| GET | `/api/stats` | Returns status totals, completion percentage, UTC overdue/today counts, upcoming deadlines, category progress and seven daily completion buckets. |
+| GET | `/api/categories` | Lists all preparation categories and colors. |
+| POST | `/api/categories` | Creates a category with a unique name and optional hex color. |
+| PUT | `/api/categories/:id` | Renames or recolors a category; renaming updates associated tasks transactionally. |
+| DELETE | `/api/categories/:id` | Deletes a category only when no tasks use it. |
 
-Task categories: `DSA`, `SQL`, `LeetCode`, `Aptitude`, `GATE`, `Other`. Priorities: `Low`, `Medium`, `High`. Statuses: `Pending`, `In Progress`, `Completed`. Set `dueDate` to a valid date string; set it to `null` when updating to clear it.
+The six starter categories (`DSA`, `SQL`, `LeetCode`, `Aptitude`, `GATE`, `Other`) are seeded idempotently at startup; categories can be added, renamed and recolored through the API. Names are unique without regard to case. Priorities: `Low`, `Medium`, `High`. Statuses: `Pending`, `In Progress`, `Completed`. Set `dueDate` to a valid date string; set it to `null` when updating to clear it. `completedAt` is set when a task enters `Completed` and cleared when it leaves; old completed tasks are not assigned fabricated historical completion dates.
+
+Tasks can be sorted with `sort=createdAt|dueDate|priority` and `order=asc|desc`. Default sorting is newest-created first, due dates default to soonest first, and priorities default to high first.
 
 Invalid input and MongoDB IDs return `400`; missing tasks return `404`. The API currently has no authentication or pagination, so all clients share the same task collection.
 

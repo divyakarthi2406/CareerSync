@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
-import { taskApi } from '../services/api'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { categoryApi, taskApi } from '../services/api'
 import CategoryProgress from '../components/CategoryProgress'
+import DeadlinePanel from '../components/DeadlinePanel'
 import Icon from '../components/Icon'
 import StatCard from '../components/StatCard'
 import TaskForm from '../components/TaskForm'
 import TaskList from '../components/TaskList'
+
+const AnalyticsCharts = lazy(() => import('../components/AnalyticsCharts'))
 
 const emptyStats = {
   total: 0,
@@ -15,11 +18,11 @@ const emptyStats = {
   categoryStats: [],
 }
 
-const initialFilters = { search: '', category: '', priority: '', status: '' }
+const initialFilters = { search: '', category: '', priority: '', status: '', sort: 'createdAt', order: 'desc' }
 
 function DashboardPage({ activeView, onViewChange }) {
   const [tasks, setTasks] = useState([])
-  const [completedTasks, setCompletedTasks] = useState([])
+  const [categories, setCategories] = useState([])
   const [stats, setStats] = useState(emptyStats)
   const [filters, setFilters] = useState(initialFilters)
   const [loading, setLoading] = useState(true)
@@ -32,14 +35,14 @@ function DashboardPage({ activeView, onViewChange }) {
     setLoading(true)
     setError('')
     try {
-      const [nextTasks, nextStats, nextCompletedTasks] = await Promise.all([
+      const [nextTasks, nextStats, nextCategories] = await Promise.all([
         taskApi.list(nextFilters),
         taskApi.stats(),
-        taskApi.list({ status: 'Completed' }),
+        categoryApi.list(),
       ])
       setTasks(nextTasks)
       setStats(nextStats)
-      setCompletedTasks(nextCompletedTasks)
+      setCategories(nextCategories)
     } catch (requestError) {
       setError(requestError.message || 'Unable to load CareerSync data.')
     } finally {
@@ -120,12 +123,13 @@ function DashboardPage({ activeView, onViewChange }) {
     setFormTask(null)
   }
 
-  const activeFilterCount = Object.entries(filters).filter(([key, value]) => key !== 'search' && value).length
+  const activeFilterCount = Object.entries(filters).filter(([key, value]) => !['search', 'sort', 'order'].includes(key) && value).length
   const [currentDate] = useState(() => new Intl.DateTimeFormat(undefined, {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
   }).format(new Date()))
+  const [todayDateKey] = useState(() => new Date().toISOString().slice(0, 10))
 
   return (
     <>
@@ -163,6 +167,7 @@ function DashboardPage({ activeView, onViewChange }) {
 
         <section className="stats-grid" aria-label="Task statistics">
           <StatCard label="Total tasks" value={stats.total} detail="In your preparation plan" icon="book" tone="violet" />
+          <StatCard label="Pending" value={stats.pending} detail="Ready when you are" icon="calendar" tone="orange" />
           <StatCard label="In progress" value={stats.inProgress} detail="Keep the momentum" icon="clock" tone="blue" trend />
           <StatCard label="Completed" value={stats.completed} detail="Steps behind you" icon="check" tone="green" trend />
           <article className="stat-card stat-progress">
@@ -171,10 +176,11 @@ function DashboardPage({ activeView, onViewChange }) {
             <div className="progress-track"><span className="progress-fill violet" style={{ width: `${stats.completionPercentage}%` }} /></div>
             <div className="stat-detail">You’re building consistency</div>
           </article>
+          <StatCard label="Overdue" value={stats.overdue || 0} detail="Incomplete past deadlines" icon="clock" tone="pink" />
         </section>
 
         <div className="overview-grid">
-          <CategoryProgress stats={stats.categoryStats} tasks={completedTasks} />
+          <CategoryProgress stats={stats.categoryStats} />
           <section className="panel focus-panel">
             <div className="focus-orbit orbit-one" /><div className="focus-orbit orbit-two" />
             <div className="focus-content">
@@ -188,10 +194,15 @@ function DashboardPage({ activeView, onViewChange }) {
           </section>
         </div>
 
-        <section className="panel tasks-panel">
+        <Suspense fallback={<div className="analytics-loading">Preparing your analytics…</div>}>
+          <AnalyticsCharts stats={stats} />
+        </Suspense>
+        <DeadlinePanel stats={stats} />
+
+        <section className="panel tasks-panel" id="my-tasks">
           <div className="panel-heading tasks-heading">
             <div>
-              <div className="title-with-count"><h2>{activeView === 'My tasks' ? 'Your tasks' : 'Your task list'}</h2><span className="task-count">{loading ? '…' : stats.total}</span></div>
+              <div className="title-with-count"><h2>{activeView === 'My tasks' ? 'Your tasks' : 'Your task list'}</h2><span className="task-count">{loading ? '…' : tasks.length}</span></div>
               <p>One focused step at a time</p>
             </div>
             <button className="button button-outline" onClick={openCreateForm}><Icon name="plus" size={16} /> Add task</button>
@@ -205,9 +216,18 @@ function DashboardPage({ activeView, onViewChange }) {
               {filters.search && <button type="button" className="clear-search" onClick={() => setFilters((current) => ({ ...current, search: '' }))} aria-label="Clear search"><Icon name="close" size={14} /></button>}
             </label>
             <div className="filter-controls">
-              <label className="filter-select"><span className="sr-only">Filter by category</span><select name="category" value={filters.category} onChange={updateFilter}><option value="">All categories</option>{['DSA', 'SQL', 'LeetCode', 'Aptitude', 'GATE', 'Other'].map((value) => <option key={value}>{value}</option>)}</select></label>
+              <label className="filter-select"><span className="sr-only">Filter by category</span><select name="category" value={filters.category} onChange={updateFilter}><option value="">All categories</option>{categories.map(({ _id, name }) => <option key={_id} value={name}>{name}</option>)}</select></label>
               <label className="filter-select"><span className="sr-only">Filter by priority</span><select name="priority" value={filters.priority} onChange={updateFilter}><option value="">All priorities</option>{['Low', 'Medium', 'High'].map((value) => <option key={value}>{value}</option>)}</select></label>
               <label className="filter-select"><span className="sr-only">Filter by status</span><select name="status" value={filters.status} onChange={updateFilter}><option value="">All statuses</option>{['Pending', 'In Progress', 'Completed'].map((value) => <option key={value}>{value}</option>)}</select></label>
+              <label className="filter-select sort-select"><span className="sr-only">Sort tasks</span><select value={`${filters.sort}:${filters.order}`} onChange={(event) => {
+                const [sort, order] = event.target.value.split(':')
+                setFilters((current) => ({ ...current, sort, order }))
+              }}>
+                <option value="createdAt:desc">Newest first</option>
+                <option value="createdAt:asc">Oldest first</option>
+                <option value="dueDate:asc">Due date</option>
+                <option value="priority:desc">Priority: high first</option>
+              </select></label>
               {activeFilterCount > 0 && <button className="reset-filters" type="button" onClick={resetFilters}><Icon name="filter" size={15} /> Reset</button>}
             </div>
           </div>
@@ -219,6 +239,8 @@ function DashboardPage({ activeView, onViewChange }) {
             onDelete={deleteTask}
             onStatusChange={changeStatus}
             onCreate={openCreateForm}
+            today={todayDateKey}
+            categories={categories}
           />
           {!loading && visibleTasks.length > 0 && (
             <div className="list-footer">
@@ -235,6 +257,7 @@ function DashboardPage({ activeView, onViewChange }) {
         <TaskForm
           key={formTask?._id || 'new'}
           task={formTask}
+          categories={categories}
           saving={saving}
           onClose={() => !saving && setFormTask(undefined)}
           onSave={saveTask}

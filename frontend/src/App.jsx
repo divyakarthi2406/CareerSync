@@ -1,14 +1,29 @@
 import { useState } from 'react'
 import DashboardPage from './pages/DashboardPage'
+import ManageCategoriesPage from './pages/ManageCategoriesPage'
+import Icon from './components/Icon'
 import './App.css'
 
 function App() {
   const [activeView, setActiveView] = useState('Overview')
 
+  function showOverview() {
+    setActiveView('Overview')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function showTasks() {
+    setActiveView('My tasks')
+    document.getElementById('my-tasks')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="#overview" onClick={() => setActiveView('Overview')}>
+        <a className="brand" href="#overview" onClick={(event) => {
+          event.preventDefault()
+          showOverview()
+        }}>
           <span className="brand-mark" aria-hidden="true">C</span>
           <span>career<span className="brand-light">sync</span></span>
         </a>
@@ -17,15 +32,21 @@ function App() {
         <nav className="main-nav" aria-label="Main navigation">
           <button
             className={`nav-link ${activeView === 'Overview' ? 'active' : ''}`}
-            onClick={() => setActiveView('Overview')}
+            onClick={showOverview}
           >
-            <span className="nav-icon" aria-hidden="true">⌂</span> Overview
+            <span className="nav-icon"><Icon name="chart" size={17} /></span> Overview
           </button>
           <button
             className={`nav-link ${activeView === 'My tasks' ? 'active' : ''}`}
-            onClick={() => setActiveView('My tasks')}
+            onClick={showTasks}
           >
-            <span className="nav-icon" aria-hidden="true">▤</span> My tasks
+            <span className="nav-icon"><Icon name="book" size={17} /></span> My tasks
+          </button>
+          <button
+            className={`nav-link ${activeView === 'Manage categories' ? 'active' : ''}`}
+            onClick={() => setActiveView('Manage categories')}
+          >
+            <span className="nav-icon"><Icon name="filter" size={17} /></span> Manage categories
           </button>
         </nav>
 
@@ -42,10 +63,9 @@ function App() {
       </aside>
 
       <main className="main-content" id="overview">
-        <DashboardPage
-          activeView={activeView}
-          onViewChange={setActiveView}
-        />
+        {activeView === 'Manage categories'
+          ? <ManageCategoriesPage />
+          : <DashboardPage activeView={activeView} onViewChange={setActiveView} />}
       </main>
     </div>
   )

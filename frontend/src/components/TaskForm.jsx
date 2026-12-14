@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import Icon from './Icon'
 
-const categories = ['DSA', 'SQL', 'LeetCode', 'Aptitude', 'GATE', 'Other']
 const priorities = ['Low', 'Medium', 'High']
 const statuses = ['Pending', 'In Progress', 'Completed']
 
@@ -12,11 +11,11 @@ function dateInputValue(value) {
   return date.toISOString().slice(0, 10)
 }
 
-function TaskForm({ task, onClose, onSave, saving }) {
+function TaskForm({ task, categories, onClose, onSave, saving }) {
   const [form, setForm] = useState({
     title: task?.title || '',
     description: task?.description || '',
-    category: task?.category || 'DSA',
+    category: task?.category || categories[0]?.name || '',
     priority: task?.priority || 'Medium',
     status: task?.status || 'Pending',
     dueDate: dateInputValue(task?.dueDate),
@@ -94,8 +93,8 @@ function TaskForm({ task, onClose, onSave, saving }) {
           <div className="form-grid">
             <div>
               <label className="field-label" htmlFor="task-category">Category</label>
-              <select id="task-category" className="form-control" name="category" value={form.category} onChange={updateField}>
-                {categories.map((category) => <option key={category}>{category}</option>)}
+              <select id="task-category" className="form-control" name="category" value={form.category} onChange={updateField} required disabled={!categories.length}>
+                {categories.map((category) => <option key={category._id} value={category.name}>{category.name}</option>)}
               </select>
             </div>
             <div>

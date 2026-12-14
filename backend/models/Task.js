@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { categories, priorities, statuses } = require('./taskOptions');
+const { priorities, statuses } = require('./taskOptions');
 
 const taskSchema = new mongoose.Schema(
   {
@@ -16,7 +16,7 @@ const taskSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: categories,
+      required: true,
       default: 'Other',
     },
     priority: {
@@ -28,6 +28,10 @@ const taskSchema = new mongoose.Schema(
       type: String,
       enum: statuses,
       default: 'Pending',
+    },
+    completedAt: {
+      type: Date,
+      default: null,
     },
     dueDate: {
       type: Date,

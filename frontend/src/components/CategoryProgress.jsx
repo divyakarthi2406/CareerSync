@@ -1,23 +1,7 @@
-import { useMemo } from 'react'
+const colors = ['violet', 'blue', 'orange', 'green', 'pink', 'slate']
 
-const colors = {
-  DSA: 'violet',
-  SQL: 'blue',
-  LeetCode: 'orange',
-  Aptitude: 'green',
-  GATE: 'pink',
-  Other: 'slate',
-}
-
-function CategoryProgress({ stats, tasks }) {
-  const completedByCategory = useMemo(() => {
-    return tasks.reduce((counts, task) => {
-      if (task.status === 'Completed') {
-        counts[task.category] = (counts[task.category] || 0) + 1
-      }
-      return counts
-    }, {})
-  }, [tasks])
+function CategoryProgress({ stats }) {
+  const categories = stats || []
 
   return (
     <section className="panel category-panel">
@@ -29,13 +13,13 @@ function CategoryProgress({ stats, tasks }) {
         <span className="heading-tag">ALL AREAS</span>
       </div>
       <div className="category-list">
-        {(stats || []).map(({ category, count }) => {
-          const completed = completedByCategory[category] || 0
-          const percentage = count ? Math.round((completed / count) * 100) : 0
+        {categories.length ? categories.map(({ category, count, completed, completionPercentage, color }, index) => {
+          const percentage = completionPercentage ?? (count ? Math.round((completed / count) * 100) : 0)
+          const tone = colors[index % colors.length]
           return (
             <div className="category-item" key={category}>
-              <div className={`category-symbol ${colors[category] || 'slate'}`}>
-                {category === 'LeetCode' ? 'LC' : category.slice(0, 1)}
+              <div className="category-symbol" style={{ backgroundColor: `${color || '#9695aa'}20`, color: color || '#9695aa' }}>
+                {category === 'LeetCode' ? 'LC' : category.slice(0, 1).toUpperCase()}
               </div>
               <div className="category-info">
                 <div className="category-line">
@@ -50,13 +34,13 @@ function CategoryProgress({ stats, tasks }) {
                   aria-valuemin="0"
                   aria-valuemax="100"
                 >
-                  <span className={`progress-fill ${colors[category] || 'slate'}`} style={{ width: `${percentage}%` }} />
+                  <span className={`progress-fill ${tone}`} style={{ width: `${percentage}%`, backgroundColor: color || undefined }} />
                 </div>
               </div>
               <span className="category-percent">{percentage}%</span>
             </div>
           )
-        })}
+        }) : <p className="category-empty">Create a category and add a task to track progress.</p>}
       </div>
     </section>
   )

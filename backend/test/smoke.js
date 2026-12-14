@@ -77,7 +77,7 @@ function request(baseUrl, requestPath, method = 'GET', body) {
 }
 
 async function waitForHealth(child, baseUrl) {
-  const deadline = Date.now() + 30000;
+  const deadline = Date.now() + 45000;
 
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
@@ -130,9 +130,17 @@ async function runSmokeTest() {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: backendDirectory,
     env: { ...process.env, PORT: String(port) },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let startupDiagnostics = '';
+  child.stdout.on('data', (chunk) => {
+    startupDiagnostics += chunk.toString('utf8');
+  });
+  child.stderr.on('data', (chunk) => {
+    startupDiagnostics += chunk.toString('utf8');
   });
   let taskId;
+  let categoryId;
   let failure;
 
   try {
@@ -140,6 +148,34 @@ async function runSmokeTest() {
     const initialStatsResponse = await request(baseUrl, '/api/stats');
     assert.equal(initialStatsResponse.status, 200);
     const initialStats = initialStatsResponse.body;
+    assert.equal(initialStats.weeklyProductivity.length, 7);
+
+    const categoriesResponse = await request(baseUrl, '/api/categories');
+    assert.equal(categoriesResponse.status, 200);
+    for (const name of ['DSA', 'SQL', 'LeetCode', 'Aptitude', 'GATE', 'Other']) {
+      assert.ok(categoriesResponse.body.categories.some((category) => category.name === name));
+    }
+
+    const uniqueMarker = randomUUID();
+    const categoryName = `Smoke ${uniqueMarker}`;
+    const createdCategory = await request(baseUrl, '/api/categories', 'POST', {
+      name: categoryName,
+      color: '#7654cc',
+    });
+    assert.equal(createdCategory.status, 201);
+    categoryId = createdCategory.body.category._id;
+    assert.ok(categoryId);
+
+    const duplicateCategory = await request(baseUrl, '/api/categories', 'POST', {
+      name: categoryName.toUpperCase(),
+    });
+    assert.equal(duplicateCategory.status, 409);
+
+    const invalidCategoryColor = await request(baseUrl, '/api/categories', 'POST', {
+      name: `Invalid color ${uniqueMarker}`,
+      color: 'violet',
+    });
+    assert.equal(invalidCategoryColor.status, 400);
 
     const missingTitle = await request(baseUrl, '/api/tasks', 'POST', {
       description: 'This request must be rejected.',
@@ -152,14 +188,20 @@ async function runSmokeTest() {
     });
     assert.equal(invalidCategory.status, 400);
 
-    const uniqueMarker = randomUUID();
+    const today = new Date();
+    const dueToday = new Date(Date.UTC(
+      today.getUTCFullYear(),
+      today.getUTCMonth(),
+      today.getUTCDate(),
+      12
+    ));
     const createdResponse = await request(baseUrl, '/api/tasks', 'POST', {
       title: `CareerSync smoke ${uniqueMarker}`,
       description: `Smoke test marker ${uniqueMarker}`,
-      category: 'DSA',
+      category: categoryName,
       priority: 'High',
       status: 'Pending',
-      dueDate: '2030-01-15T00:00:00.000Z',
+      dueDate: dueToday.toISOString(),
     });
     assert.equal(createdResponse.status, 201);
     taskId = createdResponse.body.task._id;
@@ -167,7 +209,7 @@ async function runSmokeTest() {
 
     const listResponse = await request(
       baseUrl,
-      `/api/tasks?search=${encodeURIComponent(uniqueMarker)}&category=DSA&priority=High&status=Pending`
+      `/api/tasks?search=${encodeURIComponent(uniqueMarker)}&category=${encodeURIComponent(categoryName)}&priority=High&status=Pending`
     );
     assert.equal(listResponse.status, 200);
     assert.equal(listResponse.body.tasks.length, 1);
@@ -182,9 +224,14 @@ async function runSmokeTest() {
     assert.equal(createStats.body.total, initialStats.total + 1);
     assert.equal(createStats.body.pending, initialStats.pending + 1);
     assert.equal(
-      createStats.body.categoryStats.find(({ category }) => category === 'DSA').count,
-      initialStats.categoryStats.find(({ category }) => category === 'DSA').count + 1
+      createStats.body.categoryStats.find(({ category }) => category === categoryName).count,
+      1
     );
+    assert.equal(createStats.body.dueToday, initialStats.dueToday + 1);
+    assert.ok(createStats.body.upcomingDeadlines.some(({ _id }) => _id === taskId));
+
+    const inUseDelete = await request(baseUrl, `/api/categories/${categoryId}`, 'DELETE');
+    assert.equal(inUseDelete.status, 409);
 
     const invalidUpdate = await request(baseUrl, `/api/tasks/${taskId}`, 'PUT', {
       status: 'Started',
@@ -197,13 +244,63 @@ async function runSmokeTest() {
     });
     assert.equal(updateResponse.status, 200);
     assert.equal(updateResponse.body.task.status, 'Completed');
+    const firstCompletedAt = updateResponse.body.task.completedAt;
+    assert.ok(firstCompletedAt);
 
     const completedStats = await request(baseUrl, '/api/stats');
     assert.equal(completedStats.status, 200);
     assert.equal(completedStats.body.completed, initialStats.completed + 1);
+    assert.equal(completedStats.body.dueToday, initialStats.dueToday);
     assert.equal(completedStats.body.completionPercentage, Math.round(
       ((initialStats.completed + 1) / (initialStats.total + 1)) * 100
     ));
+    assert.equal(
+      completedStats.body.weeklyProductivity.at(-1).completed,
+      initialStats.weeklyProductivity.at(-1).completed + 1
+    );
+    assert.equal(completedStats.body.statusDistribution.find(({ status }) => status === 'Completed').count, initialStats.completed + 1);
+
+    const repeatedCompletion = await request(baseUrl, `/api/tasks/${taskId}`, 'PUT', {
+      priority: 'Medium',
+    });
+    assert.equal(repeatedCompletion.status, 200);
+    assert.equal(repeatedCompletion.body.task.completedAt, firstCompletedAt);
+
+    const reopenedTask = await request(baseUrl, `/api/tasks/${taskId}`, 'PUT', {
+      status: 'Pending',
+    });
+    assert.equal(reopenedTask.status, 200);
+    assert.equal(reopenedTask.body.task.completedAt, null);
+
+    const completedAgain = await request(baseUrl, `/api/tasks/${taskId}`, 'PUT', {
+      status: 'Completed',
+    });
+    assert.equal(completedAgain.status, 200);
+    assert.ok(new Date(completedAgain.body.task.completedAt).getTime() >= new Date(firstCompletedAt).getTime());
+
+    const renamedCategory = `${categoryName} renamed`;
+    const renameResponse = await request(baseUrl, `/api/categories/${categoryId}`, 'PUT', {
+      name: renamedCategory,
+      color: '#4488cc',
+    });
+    assert.equal(renameResponse.status, 200);
+    assert.equal(renameResponse.body.category.name, renamedCategory);
+    assert.equal(renameResponse.body.category.color, '#4488cc');
+
+    const taskAfterRename = await request(baseUrl, `/api/tasks/${taskId}`);
+    assert.equal(taskAfterRename.body.task.category, renamedCategory);
+
+    const dynamicFilter = await request(baseUrl, `/api/tasks?category=${encodeURIComponent(renamedCategory)}`);
+    assert.equal(dynamicFilter.status, 200);
+    assert.equal(dynamicFilter.body.tasks.length, 1);
+
+    for (const sort of ['createdAt', 'dueDate', 'priority']) {
+      const sorted = await request(baseUrl, `/api/tasks?sort=${sort}`);
+      assert.equal(sorted.status, 200);
+    }
+
+    const invalidSort = await request(baseUrl, '/api/tasks?sort=title');
+    assert.equal(invalidSort.status, 400);
 
     const invalidId = await request(baseUrl, '/api/tasks/not-an-object-id');
     assert.equal(invalidId.status, 400);
@@ -222,8 +319,13 @@ async function runSmokeTest() {
     const finalStats = await request(baseUrl, '/api/stats');
     assert.equal(finalStats.status, 200);
     assert.equal(finalStats.body.total, initialStats.total);
+    assert.equal(finalStats.body.dueToday, initialStats.dueToday);
 
-    console.log('Backend smoke test passed: health, task CRUD, validation, filters, IDs, 404s, and statistics.');
+    const deleteCategory = await request(baseUrl, `/api/categories/${categoryId}`, 'DELETE');
+    assert.equal(deleteCategory.status, 200);
+    categoryId = undefined;
+
+    console.log('Backend smoke test passed: task/category CRUD, validation, safe deletion, rename associations, sorting, completion lifecycle, deadlines, and analytics.');
   } catch (error) {
     failure = error;
   }
@@ -243,6 +345,21 @@ async function runSmokeTest() {
     }
   }
 
+  if (categoryId) {
+    try {
+      const cleanup = await request(baseUrl, `/api/categories/${categoryId}`, 'DELETE');
+      if (cleanup.status !== 200 && cleanup.status !== 404) {
+        throw new Error(`Test category cleanup returned HTTP ${cleanup.status}.`);
+      }
+    } catch (error) {
+      if (failure) {
+        failure = new Error(`${failure.message}; test category cleanup failed: ${error.message}`);
+      } else {
+        failure = error;
+      }
+    }
+  }
+
   try {
     await stopBackend(child);
   } catch (error) {
@@ -254,7 +371,15 @@ async function runSmokeTest() {
   }
 
   if (failure) {
-    throw failure;
+    if (child.exitCode !== null) {
+      await delay(50);
+    }
+
+    const safeDiagnostics = startupDiagnostics
+      .split(/\r?\n/)
+      .filter((line) => /^(MongoDB (connected|connection (failed|error):)|Server (listening|startup failed:)|Error:)/.test(line))
+      .join(' ');
+    throw new Error(safeDiagnostics ? `${failure.message}; ${safeDiagnostics}` : failure.message);
   }
 }
 

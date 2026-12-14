@@ -8,9 +8,14 @@ function formatDueDate(value) {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date)
 }
 
-function TaskRow({ task, onEdit, onDelete, onStatusChange }) {
+function TaskRow({ task, onEdit, onDelete, onStatusChange, today, categoryColors }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const dueDate = formatDueDate(task.dueDate)
+  const isOverdue = task.status !== 'Completed' && task.dueDate && String(task.dueDate).slice(0, 10) < today
+  const categoryColor = categoryColors[task.category]
+  const categoryStyle = categoryColor
+    ? { color: categoryColor, borderColor: `${categoryColor}44`, backgroundColor: `${categoryColor}18` }
+    : undefined
 
   function confirmDelete() {
     setMenuOpen(false)
@@ -33,12 +38,12 @@ function TaskRow({ task, onEdit, onDelete, onStatusChange }) {
         <h3 className={task.status === 'Completed' ? 'task-title completed-title' : 'task-title'}>{task.title}</h3>
         {task.description && <p className="task-description">{task.description}</p>}
         <div className="task-mobile-meta">
-          <span className={`category-pill category-${task.category.toLowerCase().replace(/\s+/g, '-')}`}>{task.category}</span>
+          <span className={`category-pill category-${task.category.toLowerCase().replace(/\s+/g, '-')}`} style={categoryStyle}>{task.category}</span>
           <span className={`priority-pill priority-${task.priority.toLowerCase()}`}>{task.priority}</span>
-          {dueDate && <span className="due-date"><Icon name="calendar" size={13} /> {dueDate}</span>}
+          {dueDate && <span className={`due-date ${isOverdue ? 'overdue-text' : ''}`}><Icon name="calendar" size={13} /> {isOverdue ? 'Overdue · ' : ''}{dueDate}</span>}
         </div>
       </div>
-      <span className={`task-category category-pill category-${task.category.toLowerCase().replace(/\s+/g, '-')}`}>{task.category}</span>
+      <span className={`task-category category-pill category-${task.category.toLowerCase().replace(/\s+/g, '-')}`} style={categoryStyle}>{task.category}</span>
       <span className={`task-priority priority-pill priority-${task.priority.toLowerCase()}`}>{task.priority}</span>
       <label className="status-select-label">
         <span className="sr-only">Status for {task.title}</span>
@@ -53,7 +58,7 @@ function TaskRow({ task, onEdit, onDelete, onStatusChange }) {
         </select>
       </label>
       <div className={`task-due ${!dueDate ? 'no-date' : ''}`}>
-        {dueDate ? <><Icon name="calendar" size={14} /> {dueDate}</> : <span>—</span>}
+        {dueDate ? <><Icon name="calendar" size={14} /> {isOverdue && <span className="overdue-label">OVERDUE</span>} {dueDate}</> : <span>—</span>}
       </div>
       <div className="task-actions">
         <button className="icon-button row-action" type="button" aria-label={`Edit ${task.title}`} onClick={() => onEdit(task)}>
@@ -78,7 +83,7 @@ function TaskRow({ task, onEdit, onDelete, onStatusChange }) {
   )
 }
 
-function TaskList({ tasks, loading, onEdit, onDelete, onStatusChange, onCreate }) {
+function TaskList({ tasks, loading, onEdit, onDelete, onStatusChange, onCreate, today, categories }) {
   if (loading) {
     return <div className="task-state"><span className="spinner" /><p>Loading your tasks…</p></div>
   }
@@ -94,10 +99,18 @@ function TaskList({ tasks, loading, onEdit, onDelete, onStatusChange, onCreate }
     )
   }
 
+  const categoryColors = Object.fromEntries(categories.map(({ name, color }) => [name, color]))
+
   return (
     <div className="task-list">
       <div className="task-list-head">
-        <span>TASK</span><span>CATEGORY</span><span>PRIORITY</span><span>STATUS</span><span>DUE DATE</span><span aria-label="Actions" />
+        <span aria-hidden="true" />
+        <span>TASK</span>
+        <span>CATEGORY</span>
+        <span>PRIORITY</span>
+        <span>STATUS</span>
+        <span>DUE DATE</span>
+        <span aria-label="Actions" />
       </div>
       {tasks.map((task) => (
         <TaskRow
@@ -106,6 +119,8 @@ function TaskList({ tasks, loading, onEdit, onDelete, onStatusChange, onCreate }
           onEdit={onEdit}
           onDelete={onDelete}
           onStatusChange={onStatusChange}
+          today={today}
+          categoryColors={categoryColors}
         />
       ))}
     </div>
